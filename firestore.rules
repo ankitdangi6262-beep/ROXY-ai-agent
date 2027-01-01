@@ -1,0 +1,174 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidConversationMessage(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.role in ['user', 'assistant', 'system'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 16000 &&
+        data.modelUsed is string && data.modelUsed.size() <= 100 &&
+        data.sourceMode in ['cloud_gemini', 'desktop_bridge'] &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAssistantSettings(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.selectedModel in ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] &&
+        data.companionModeEnabled is bool &&
+        data.desktopBaseUrl is string && data.desktopBaseUrl.size() <= 300 &&
+        data.autoSpeakResponses is bool &&
+        data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+        data.speechPitch is number && data.speechPitch >= 0.5 && data.speechPitch <= 2.0 &&
+        data.avatarDensity in ['minimal', 'balanced', 'dense'] &&
+        data.avatarGlowIntensity is number && data.avatarGlowIntensity >= 0.2 && data.avatarGlowIntensity <= 1.0 &&
+        data.themeAccent in ['cyan', 'violet', 'blue'] &&
+        data.contextWindowTurns is int && data.contextWindowTurns >= 2 && data.contextWindowTurns <= 30 &&
+        data.activityLoggingEnabled is bool &&
+        data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 16 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCapabilityPermission(data, userId, permissionId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.capabilityKey in ['file_access', 'app_control', 'device_control', 'online_research', 'autonomous_tasks'] &&
+        data.capabilityKey == permissionId &&
+        data.enabled is bool &&
+        data.requiresConfirmation is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivityLogEntry(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.category in ['ai', 'voice', 'bridge', 'permission', 'security'] &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 160 &&
+        data.status in ['info', 'success', 'warning', 'blocked', 'error'] &&
+        data.details is string && data.details.size() <= 1000 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'role', 'content', 'modelUsed', 'sourceMode', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'role', 'content', 'modelUsed', 'sourceMode', 'createdAt']) &&
+          isValidConversationMessage(incoming(), userId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      match /settings/{settingsId} {
+        allow get: if isOwner(userId) && isValidId(settingsId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(settingsId) &&
+          settingsId == 'preferences' &&
+          incoming().keys().hasAll([
+            'userId', 'selectedModel', 'companionModeEnabled', 'desktopBaseUrl',
+            'autoSpeakResponses', 'speechRate', 'speechPitch', 'avatarDensity',
+            'avatarGlowIntensity', 'themeAccent', 'contextWindowTurns',
+            'activityLoggingEnabled', 'languageCode', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'selectedModel', 'companionModeEnabled', 'desktopBaseUrl',
+            'autoSpeakResponses', 'speechRate', 'speechPitch', 'avatarDensity',
+            'avatarGlowIntensity', 'themeAccent', 'contextWindowTurns',
+            'activityLoggingEnabled', 'languageCode', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidAssistantSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(settingsId) &&
+          settingsId == 'preferences' &&
+          isValidAssistantSettings(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'selectedModel', 'companionModeEnabled', 'desktopBaseUrl',
+            'autoSpeakResponses', 'speechRate', 'speechPitch', 'avatarDensity',
+            'avatarGlowIntensity', 'themeAccent', 'contextWindowTurns',
+            'activityLoggingEnabled', 'languageCode', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(settingsId);
+      }
+
+      match /permissions/{permissionId} {
+        allow get: if isOwner(userId) && isValidId(permissionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(permissionId) &&
+          incoming().keys().hasAll(['userId', 'capabilityKey', 'enabled', 'requiresConfirmation', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'capabilityKey', 'enabled', 'requiresConfirmation', 'createdAt', 'updatedAt']) &&
+          isValidCapabilityPermission(incoming(), userId, permissionId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(permissionId) &&
+          isValidCapabilityPermission(incoming(), userId, permissionId) &&
+          incoming().userId == existing().userId &&
+          incoming().capabilityKey == existing().capabilityKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'requiresConfirmation', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(permissionId);
+      }
+
+      match /activity_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(logId) &&
+          incoming().keys().hasAll(['userId', 'category', 'action', 'status', 'details', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'action', 'status', 'details', 'createdAt']) &&
+          isValidActivityLogEntry(incoming(), userId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+    }
+  }
+}

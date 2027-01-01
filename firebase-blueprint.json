@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "A single message turn in a user's ROXY AI conversation history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "content": { "type": "string", "description": "Message text content (1..16000 chars)." },
+        "modelUsed": { "type": "string", "description": "Identifier of model or source that produced the reply." },
+        "sourceMode": { "type": "string", "enum": ["cloud_gemini", "desktop_bridge"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "role", "content", "modelUsed", "sourceMode", "createdAt"]
+    },
+    "AssistantSettings": {
+      "title": "AssistantSettings",
+      "description": "User preferences for AI model, voice, 3D-ready avatar, memory, privacy, theme, and desktop companion endpoint.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "selectedModel": { "type": "string", "enum": ["gemini-4-hydrogen", "gemini-3.5-flash-lite"] },
+        "companionModeEnabled": { "type": "boolean" },
+        "desktopBaseUrl": { "type": "string", "description": "Optional companion backend base URL (0..300 chars)." },
+        "autoSpeakResponses": { "type": "boolean" },
+        "speechRate": { "type": "number", "description": "TTS playback speed (0.5..2.0)." },
+        "speechPitch": { "type": "number", "description": "TTS pitch multiplier (0.5..2.0)." },
+        "avatarDensity": { "type": "string", "enum": ["minimal", "balanced", "dense"] },
+        "avatarGlowIntensity": { "type": "number", "description": "Orb ambient glow intensity (0.2..1.0)." },
+        "themeAccent": { "type": "string", "enum": ["cyan", "violet", "blue"] },
+        "contextWindowTurns": { "type": "integer", "description": "Max prior turns included in chat context (2..30)." },
+        "activityLoggingEnabled": { "type": "boolean" },
+        "languageCode": { "type": "string", "description": "BCP-47 language tag (2..16 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "selectedModel",
+        "companionModeEnabled",
+        "desktopBaseUrl",
+        "autoSpeakResponses",
+        "speechRate",
+        "speechPitch",
+        "avatarDensity",
+        "avatarGlowIntensity",
+        "themeAccent",
+        "contextWindowTurns",
+        "activityLoggingEnabled",
+        "languageCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CapabilityPermission": {
+      "title": "CapabilityPermission",
+      "description": "Explicit per-capability authorization state for future desktop and device control modules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "capabilityKey": { "type": "string", "enum": ["file_access", "app_control", "device_control", "online_research", "autonomous_tasks"] },
+        "enabled": { "type": "boolean" },
+        "requiresConfirmation": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "capabilityKey", "enabled", "requiresConfirmation", "createdAt", "updatedAt"]
+    },
+    "ActivityLogEntry": {
+      "title": "ActivityLogEntry",
+      "description": "Chronological security and assistant activity audit log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID." },
+        "category": { "type": "string", "enum": ["ai", "voice", "bridge", "permission", "security"] },
+        "action": { "type": "string", "description": "Short action title (1..160 chars)." },
+        "status": { "type": "string", "enum": ["info", "success", "warning", "blocked", "error"] },
+        "details": { "type": "string", "description": "Action metadata without secrets (0..1000 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "category", "action", "status", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "User-isolated conversation messages."
+    },
+    "/users/{userId}/settings/{settingsId}": {
+      "schema": { "$ref": "#/entities/AssistantSettings" },
+      "description": "User-isolated assistant preferences document (preferences)."
+    },
+    "/users/{userId}/permissions/{permissionId}": {
+      "schema": { "$ref": "#/entities/CapabilityPermission" },
+      "description": "User-isolated explicit capability permissions."
+    },
+    "/users/{userId}/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLogEntry" },
+      "description": "User-isolated activity audit trail."
+    }
+  }
+}
